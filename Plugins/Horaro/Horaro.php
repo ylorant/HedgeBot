@@ -49,7 +49,6 @@ class Horaro extends PluginBase implements StoreSourceInterface
         $this->horaro->setErrorHandler([$this, 'onHoraroError']);
 
         Plugin::getManager()->addRoutine($this, "RoutineProcessSchedules", 60);
-        Plugin::getManager()->addRoutine($this, "RoutineRefreshSchedules", (int)($this->config['refreshInterval'] ?? 300));
         Plugin::getManager()->addRoutine($this, "RoutineCheckAsyncRequests", 1);
         Plugin::getManager()->addEventListener(HoraroEvent::getType(), 'Horaro');
 
@@ -137,7 +136,7 @@ class Horaro extends PluginBase implements StoreSourceInterface
     }
 
     /**
-     * Schedule management routine. Basically handles all the automatic schedule managmeent.
+     * Schedule management routine. Basically handles all the automatic schedule management.
      *
      * @param string $identSlug If given, the schedule processing will be limited to this ident slug.
      * @throws \Exception
@@ -292,39 +291,6 @@ class Horaro extends PluginBase implements StoreSourceInterface
         }
     }
 
-    /**
-     * This routine refreshes all the schedule data from Horaro on the schedules.
-     * It does that one schedule at a time to avoid excessive slowdowns if the API becomes laggy.
-     */
-    public function RoutineRefreshSchedules()
-    {
-        $enabledSchedules = $this->getSchedules(true);
-        if (!empty($enabledSchedules)) {
-            // Increment the currently refreshed schedule index, and make sure it's pointing to a current schedule
-            $this->refreshScheduleIndex++;
-            if ($this->refreshScheduleIndex >= count($enabledSchedules)) {
-                $this->refreshScheduleIndex = 0;
-            }
-
-            // Get the correct schedule corresponding to the current index with its key.
-            $scheduleKeys = array_keys($enabledSchedules);
-            /** @var Schedule $schedule */
-            $schedule = $enabledSchedules[$scheduleKeys[$this->refreshScheduleIndex]];
-
-            // Finally, fetch the new schedule data
-            $newScheduleData = $this->horaro->getScheduleAsync(
-                $schedule->getScheduleId(),
-                $schedule->getEventId(),
-                $schedule->getHiddenKey(),
-                [$this, 'onScheduleReceived']
-            );
-
-            if (!empty($newScheduleData)) {
-                $schedule->setData($newScheduleData);
-            }
-        }
-    }
-
     // Callbacks
 
     /**
@@ -386,10 +352,6 @@ class Horaro extends PluginBase implements StoreSourceInterface
      */
     public function CoreEventConfigUpdate()
     {
-        // TODO: Find a way to avoid to re-find the configuration manually
-        $this->config = HedgeBot::getInstance()->config->get('plugin.Horaro');
-        Plugin::getManager()->changeRoutineTimeInterval($this, "RoutineRefreshSchedules", $this->config['refreshInterval']);
-
         // Do a direct schedule processing to ensure everything is still sync'd
         $this->RoutineProcessSchedules();
     }
